@@ -3,4 +3,4 @@
 from faxforagents_haystack.tools import FaxForAgentsTool, FaxForAgentsToolset
 
 __all__ = ["FaxForAgentsTool", "FaxForAgentsToolset"]
-__version__ = "0.2.0"
+__version__ = "0.3.0"

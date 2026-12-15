@@ -25,13 +25,13 @@
 
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.10%2B-3776ab" alt="Python 3.10 or later"></a>
 
-  <a href="https://docs.haystack.deepset.ai/docs/tool"><img src="https://img.shields.io/badge/Haystack-17%20tools-6b4fbb" alt="17 Haystack tools"></a>
+  <a href="https://docs.haystack.deepset.ai/docs/tool"><img src="https://img.shields.io/badge/Haystack-18%20tools-6b4fbb" alt="18 Haystack tools"></a>
 </p>
 
-Use 17 Haystack tools through the [Fax for Agents Python SDK](https://github.com/faxforagents/sdk-python).
+Use 18 Haystack tools through the [Fax for Agents Python SDK](https://github.com/faxforagents/sdk-python).
 Fax for Agents is made by JSB Holdings LLC.
-This README describes version 0.2.0.
-[PyPI](https://pypi.org/project/faxforagents-haystack/) had version 0.1.0 on 2026-11-14, with 15 tools and an SDK range below 0.3.
+This README describes version 0.3.0.
+[PyPI](https://pypi.org/project/faxforagents-haystack/) had version 0.2.0 on 2026-12-15, with 17 tools.
 Check there for the current release.
 
 Install the local checkout to use this version before its release.
@@ -172,6 +172,7 @@ Cancellation is best effort after transmission begins.
 | `quote_fax` | Quote one document and destination |
 | `send_approved_fax` | Queue an authorized fax |
 | `get_fax_status` | Read delivery state and attempts |
+| `get_fax_receipt` | Read the receipt of an ended fax |
 | `list_faxes` | List outbound jobs |
 | `get_fax_balance` | Read wallet funds |
 | `cancel_fax` | Request cancellation |
@@ -188,12 +189,18 @@ Pagination defaults to 20 results and clamps limits to 1 through 100.
 Cursors pass through unchanged.
 Read `get_guide` for approval and delivery rules.
 
-The [hosted MCP server](https://faxforagents.com/mcp/) lists the same 17 tools at API 1.20.3.
-Its annotations mark `send_approved_fax` and `cancel_fax` as destructive.
+Every `*_micro` amount in `data` has a `*_usd` twin right after it, the exact dollar amount as a string.
+`amount_micro: 39000` comes with `amount_usd: "0.039"`, as from the hosted server since API 1.24.24.
+With a test key, `get_fax_balance` returns `top_up_url` as null, since test credit cannot be bought.
+`get_fax_receipt` answers `conflict` until the fax has ended. A receipt of a fax paid by card leaves out the card and the payer's address.
+
+The [hosted MCP server](https://faxforagents.com/mcp/) lists the same 18 tools at API 1.24.24.
+Its annotations mark `send_approved_fax`, `cancel_fax` and `request_card_payment` as destructive.
 A Haystack `Tool` has no annotation field, so the shipped `tool-definitions.json` keeps them for hosts that read it.
 
 `quote_fax` takes `quality`, `sender_name`, `from_number` and `delete_after_send`.
 `list_faxes` takes `idempotency_key` as a filter that finds the send made with that key.
+It also takes `created_after` and `created_before`, ISO 8601 times sent to the API as typed.
 Every SDK version this package accepts has those arguments and the two card calls.
 If an older SDK is installed anyway, the tool answers `sdk_upgrade_required` and sends no request.
 

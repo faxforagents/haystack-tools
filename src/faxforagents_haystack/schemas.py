@@ -104,6 +104,10 @@ class GetFaxStatusInput(Arguments):
     fax_id: FaxId
 
 
+class GetFaxReceiptInput(Arguments):
+    fax_id: FaxId
+
+
 class PageInput(Arguments):
     limit: int = 20
     cursor: str | None = None
@@ -117,6 +121,9 @@ class PageInput(Arguments):
 class ListFaxesInput(PageInput):
     state: Literal["queued", "active", "delivered", "partial", "failed", "unknown"] | None = None
     idempotency_key: Annotated[str, Field(min_length=1, max_length=255)] | None = None
+    # ISO 8601 creation times, sent as typed: the API reads them and refuses a bad time or range.
+    created_after: Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    created_before: Annotated[str, Field(min_length=1, max_length=64)] | None = None
 
 
 class CancelFaxInput(Mutation):
