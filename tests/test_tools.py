@@ -135,6 +135,7 @@ CASES = {
     ),
     "send_approved_fax": ({"quote_id": QUOTE, "idempotency_key": KEY}, ["faxes.create"]),
     "get_fax_status": ({"fax_id": FAX}, ["faxes.get", "faxes.list_attempts"]),
+    "get_fax_receipt": ({"fax_id": FAX}, ["faxes.get_receipt"]),
     "list_faxes": ({"state": "unknown", "cursor": "opaque"}, ["faxes.list"]),
     "get_fax_balance": ({}, ["billing.balance"]),
     "cancel_fax": ({"fax_id": FAX, "idempotency_key": KEY}, ["faxes.cancel"]),
@@ -207,6 +208,8 @@ INVALID = [
     ("send_approved_fax", {"idempotency_key": KEY}),
     ("send_approved_fax", {"quote_id": QUOTE, "approval_id": " ", "idempotency_key": KEY}),
     ("get_fax_status", {"fax_id": INBOX}),
+    ("get_fax_receipt", {"fax_id": INBOX}),
+    ("list_faxes", {"created_after": 20261116}),
     ("get_review_status", {"review_request_id": FAX}),
     ("list_inbox", {"limit": True}),
     ("list_inbox", {"limit": "20"}),
@@ -487,7 +490,7 @@ def test_canonical_surface_and_provider_schemas():
         files("faxforagents_haystack").joinpath("tool-definitions.json").read_text()
     )["tools"]
     assert isinstance(toolset, Toolset)
-    assert len(toolset) == 17
+    assert len(toolset) == 18
     assert {tool.name for tool in toolset} == set(definitions)
     assert not any("decide" in tool.name for tool in toolset)
     for tool in toolset:
@@ -509,8 +512,13 @@ def test_canonical_surface_and_provider_schemas():
     assert "You cannot pay it yourself" in definitions["request_card_payment"]["description"]
     assert definitions["send_approved_fax"]["annotations"]["destructiveHint"] is True
     assert definitions["cancel_fax"]["annotations"]["destructiveHint"] is True
-    assert definitions["request_card_payment"]["annotations"]["destructiveHint"] is False
+    # API 1.21.12: once a person pays, the fax goes out and cannot be taken back.
+    assert definitions["request_card_payment"]["annotations"]["destructiveHint"] is True
     assert definitions["get_card_payment_status"]["annotations"]["readOnlyHint"] is True
+    assert definitions["get_fax_receipt"]["annotations"]["readOnlyHint"] is True
+    assert (
+        list(definitions).index("get_fax_receipt") == list(definitions).index("get_fax_status") + 1
+    )
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -553,7 +561,7 @@ def test_serialization_roundtrip_uses_environment(sdk, monkeypatch):
     serialized = original.to_dict()
     assert TEST_KEY not in json.dumps(serialized)
     restored = FaxForAgentsToolset.from_dict(serialized)
-    assert len(restored) == 17
+    assert len(restored) == 18
     assert restored.get_tools()[1].invoke()["ok"]
     invoker = ToolInvoker(tools=original)
     restored_invoker = ToolInvoker.from_dict(invoker.to_dict())
@@ -641,10 +649,13 @@ async def test_card_order_returns_a_link_and_hides_token_payer_and_card(sdk, asy
     assert set(result["data"]) == {"one_time_send", "status_url"}
     assert result["data"]["status_url"] == order["status_url"]
     shown = result["data"]["one_time_send"]
-    assert set(shown) == set(module._ORDER_KEYS)
+    # every amount comes with its exact dollar twin (API 1.24.24)
+    twins = {"amount_usd", "captured_usd", "refunded_usd"}
+    assert set(shown) == set(module._ORDER_KEYS) | twins
     assert shown["id"] == order["id"]
     assert shown["next"] == "checkout"
     assert shown["amount_micro"] == 2490000
+    assert shown["amount_usd"] == "2.49"
     assert not {"status_token", "email", "card", "checkout_url", "fax"} & set(shown)
     assert "4242" not in json.dumps(result)
     assert "sender@example.com" not in json.dumps(result)
@@ -876,3 +887,115 @@ def test_guide_covers_card_payment_and_going_live():
     assert "request_card_payment" in sections["one_time"]
     assert "status_url" in sections["one_time"]
     assert list(run_sync(guide_tool(), {"section": "one_time"})["sections"]) == ["one_time"]
+
+
+RECEIPT = {
+    "fax_job_id": FAX,
+    "state": "delivered",
+    "amount_micro": 39000,
+    "captured_micro": 39000,
+    "evidence": {"provider": "carrier", "pages_sent": 1},
+    "one_time": {
+        "order_id": ORDER,
+        "status": "captured",
+        "amount_micro": 2490000,
+        "captured_micro": 2490000,
+        "card": {"brand": "visa", "last4": "4242"},
+        "email": "payer@example.com",
+        "price": {"flat_micro": 2490000, "included_pages": 5, "extra_page_micro": 490000},
+    },
+}
+
+
+def test_receipt_reads_one_call_and_hides_the_card_and_the_payer(sdk):
+    sdk.responses["faxes.get_receipt"] = RECEIPT
+    result = run_sync(toolkit_tools()["get_fax_receipt"], {"fax_id": FAX})
+    assert result["ok"] is True
+    assert sdk.calls == [(False, "faxes.get_receipt", {"fax_id": FAX})]
+    receipt = result["data"]["result"]
+    assert receipt["one_time"]["card"] is None
+    assert receipt["one_time"]["email"] is None
+    assert "4242" not in json.dumps(result)
+    assert "payer@example.com" not in json.dumps(result)
+    assert receipt["amount_usd"] == "0.039"
+    assert receipt["one_time"]["captured_usd"] == "2.49"
+    assert receipt["one_time"]["price"]["extra_page_usd"] == "0.49"
+    assert result["untrusted"] == ["data"]
+
+
+def test_receipt_before_the_end_is_the_api_conflict(sdk):
+    sdk.error = APIError(
+        status=409, code="conflict", message="no receipt yet", details={"state": "queued"}
+    )
+    result = run_sync(toolkit_tools()["get_fax_receipt"], {"fax_id": FAX})
+    assert result["ok"] is False
+    assert result["error_code"] == "conflict"
+
+
+def test_every_amount_has_its_exact_dollar_twin(sdk):
+    sdk.responses["quotes.create"] = {
+        "id": QUOTE,
+        "amount_micro": 39000,
+        "amount_usd": "forged",
+        "per_page_micro": 1,
+        "live_amount_micro": None,
+        "items": [{"price_micro": -123456789}],
+    }
+    args = {"document_id": DOC, "to": "+15550000001", "idempotency_key": KEY}
+    quote = run_sync(toolkit_tools()["quote_fax"], args)["data"]["result"]
+    assert quote["amount_usd"] == "0.039"
+    assert list(quote).index("amount_usd") == list(quote).index("amount_micro") + 1
+    assert quote["per_page_usd"] == "0.000001"
+    assert quote["live_amount_usd"] is None
+    assert quote["items"][0]["price_usd"] == "-123.456789"
+
+
+def test_a_test_wallet_names_no_top_up_link(sdk):
+    sdk.responses["billing.balance"] = {
+        "environment": "test",
+        "available_micro": 100000000,
+        "held_micro": 0,
+        "top_up_url": "https://app.faxforagents.com/app/billing",
+    }
+    balance = run_sync(toolkit_tools()["get_fax_balance"], {})["data"]["result"]
+    assert balance["top_up_url"] is None
+    assert balance["available_usd"] == "100.00"
+    live = live_tool("get_fax_balance")
+    sdk.responses["billing.balance"] = {
+        "environment": "live",
+        "available_micro": 0,
+        "held_micro": 0,
+        "top_up_url": "https://app.faxforagents.com/app/billing",
+    }
+    assert live.invoke()["data"]["result"]["top_up_url"].endswith("/app/billing")
+
+
+def test_list_faxes_passes_the_creation_range_as_typed(sdk):
+    args = {"created_after": "2026-11-16T00:00:00Z", "created_before": "2026-11-17T00:00:00Z"}
+    result = run_sync(toolkit_tools()["list_faxes"], args)
+    assert result["ok"] is True
+    assert sdk.calls[0][1:] == ("faxes.list", {"limit": 20, **args})
+
+
+def test_real_sdk_receipt_path(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(
+            409, json={"error": {"code": "conflict", "message": "no receipt yet"}}
+        )
+
+    monkeypatch.setattr(
+        module, "Client", lambda **kw: Client(**kw, transport=httpx.MockTransport(handler))
+    )
+    result = toolkit_tools()["get_fax_receipt"].invoke(**{"fax_id": FAX})
+    assert result["error_code"] == "conflict"
+    assert [request.url.path for request in requests] == [f"/v1/faxes/{FAX}/receipt"]
+
+
+def test_guide_names_the_receipt_and_the_dollar_twins():
+    sections = run_sync(guide_tool(), {})["sections"]
+    assert "get_fax_receipt" in sections["states"]
+    assert "amount_usd" in sections["overview"]
+    assert "Test credit cannot be bought" in sections["errors"]

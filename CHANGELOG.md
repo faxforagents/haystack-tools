@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+Prepared on 2026-12-15.
+
+The package has the 18 tools of the hosted MCP server at API 1.24.24. It had 17.
+
+- Add `get_fax_receipt`: the receipt of an ended fax, read through the SDK's `faxes.get_receipt`. Before the fax ends the API answers `conflict`.
+- A receipt of a fax paid by card leaves out the card's brand and last four digits and the payer's address.
+- Every `*_micro` amount in `data` has a `*_usd` twin with the exact dollar amount, as the hosted server writes it.
+- With a test key, `get_fax_balance` returns `top_up_url` as null. Test credit cannot be bought.
+- `list_faxes` takes `created_after` and `created_before`.
+- `tool-definitions.json` is the one of faxforagents/mcp 0.6.0. `request_card_payment` is marked destructive, and every input schema forbids other keys.
+- The local guide names the receipt, the dollar twins and the test wallet.
+
 ## 0.2.0
 
 Prepared on 2026-11-14. Unpublished.

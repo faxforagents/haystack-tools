@@ -25,7 +25,8 @@
           }
         },
         "title": "get_guideArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get guide",
@@ -38,11 +39,12 @@
     "get_fax_capabilities": {
       "name": "get_fax_capabilities",
       "title": "Get fax capabilities",
-      "description": "Read account limits, routes, formats, prices and credential scopes. Use before preparing a fax. Use quote_fax for one send's price and policy verdict, or get_fax_balance for available funds. Returns capabilities and account identity without changes or charges. extraction_pricing holds the per-page price of extract_fax_data. Repeated reads are safe. Scope: account:read.",
+      "description": "Read account limits, routes, formats, prices and credential scopes. Use before preparing a fax. Use quote_fax for one send's price and policy verdict, or get_fax_balance for available funds. Returns capabilities and this credential's environment and scopes, without changes or charges. me.scopes is what this credential may do. capabilities.scopes is every scope the platform defines, not what this credential holds. extraction_pricing holds the per-page price of extract_fax_data. Every price is integer USD micro-units with an exact dollar string beside it (*_usd). Repeated reads are safe. Scope: account:read.",
       "inputSchema": {
         "properties": {},
         "title": "get_fax_capabilitiesArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get fax capabilities",
@@ -158,7 +160,8 @@
           }
         },
         "title": "prepare_faxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Prepare fax",
@@ -188,7 +191,8 @@
           "document_id"
         ],
         "title": "get_fax_documentArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get fax document",
@@ -201,7 +205,7 @@
     "quote_fax": {
       "name": "quote_fax",
       "title": "Quote fax",
-      "description": "Price one prepared document for one fax destination. Use after prepare_fax and before send_approved_fax. Use get_fax_capabilities for general routes and prices. Creates a quote without sending or charging. An optional idempotency_key replays the same request for 24 hours. Returns USD micro-units, billable pages, a ten-minute expiry and the policy's verdict with its first failing rule and approval requirement. A cover adds one billable page. Scope: fax:quote.",
+      "description": "Price one prepared document for one fax destination. Use after prepare_fax and before send_approved_fax. Use get_fax_capabilities for general routes and prices. Creates a quote without sending or charging. An optional idempotency_key replays the same request for 24 hours. Returns the price, billable pages, a ten-minute expiry and the policy's verdict with its first failing rule and approval requirement. Each amount is USD micro-units with an exact dollar string beside it (amount_usd). A cover adds one billable page. Scope: fax:quote.",
       "inputSchema": {
         "properties": {
           "document_id": {
@@ -373,7 +377,8 @@
           "to"
         ],
         "title": "quote_faxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Quote fax",
@@ -452,7 +457,8 @@
           "quote_id"
         ],
         "title": "send_approved_faxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Send approved fax",
@@ -465,7 +471,7 @@
     "get_fax_status": {
       "name": "get_fax_status",
       "title": "Get fax status",
-      "description": "Read one outbound fax's delivery state and attempts. Use after send_approved_fax or list_faxes. Use get_review_status for a human approval decision and read_inbound_fax for a received fax. Returns queued, active, delivered, partial, failed or unknown, plus carrier evidence when delivered or partial. Evidence is not legal proof of acceptance. Repeated polls are safe and free, with no send or approval side effects. Scope: fax:read.",
+      "description": "Read one outbound fax's delivery state and attempts. Use after send_approved_fax or list_faxes. Use get_review_status for a human approval decision and read_inbound_fax for a received fax. Returns queued, active, delivered, partial, failed or unknown, plus carrier evidence when delivered or partial. Evidence is not legal proof of acceptance. Once the fax has ended, get_fax_receipt returns its receipt. Repeated polls are safe and free, with no send or approval side effects. Scope: fax:read.",
       "inputSchema": {
         "properties": {
           "fax_id": {
@@ -482,7 +488,8 @@
           "fax_id"
         ],
         "title": "get_fax_statusArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get fax status",
@@ -492,10 +499,41 @@
         "openWorldHint": false
       }
     },
+    "get_fax_receipt": {
+      "name": "get_fax_receipt",
+      "title": "Get fax receipt",
+      "description": "Read the receipt of one outbound fax that has ended: delivered, partial, failed or unknown. Use after get_fax_status reports an end state. Use get_fax_status while the fax is queued or active. Returns the receipt as data: pages, the document's sha256, the amounts, every attempt and the carrier's evidence. Evidence is not legal proof of acceptance. Also returns receipt_url, the dashboard page a person opens for the PDF. Before the fax ends the answer is conflict with its state. Repeated reads are safe and free. Scope: fax:read.",
+      "inputSchema": {
+        "properties": {
+          "fax_id": {
+            "description": "Outbound fax id from send_approved_fax or list_faxes. Format: fax_ followed by 32 lowercase hexadecimal characters. Required, no default. This is a delivery job, not an approval request or inbox item.",
+            "examples": [
+              "fax_0123456789abcdef0123456789abcdef"
+            ],
+            "pattern": "^fax_[0-9a-f]{32}$",
+            "title": "Fax Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fax_id"
+        ],
+        "title": "get_fax_receiptArguments",
+        "type": "object",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get fax receipt",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     "list_faxes": {
       "name": "list_faxes",
       "title": "List faxes",
-      "description": "List outbound faxes your organization sent, newest first. Use to find a fax_id, then get_fax_status for delivery attempts and evidence. Use list_inbox for received faxes on your numbers and read_inbound_fax for one received item. Returns items and next_cursor, optionally filtered by state. Pass next_cursor as cursor until null. Repeated reads are safe and free, though new faxes can change results. Scope: fax:read.",
+      "description": "List outbound faxes your organization sent, newest first. Use to find a fax_id, then get_fax_status for delivery attempts and evidence. Use list_inbox for received faxes on your numbers and read_inbound_fax for one received item. Returns items and next_cursor. Filter by state, or by creation time with created_after and created_before. Pass next_cursor as cursor with the same filters until it is null. Repeated reads are safe and free, though new faxes can change results. Scope: fax:read.",
       "inputSchema": {
         "properties": {
           "state": {
@@ -555,10 +593,45 @@
               "send-results-2026-11-04"
             ],
             "title": "Idempotency Key"
+          },
+          "created_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only faxes created at or after this time, so the start is included. Optional, defaults to null for no start. ISO 8601, for example 2026-11-16T00:00:00Z. A time without an offset is read as UTC.",
+            "examples": [
+              "2026-11-16T00:00:00Z"
+            ],
+            "title": "Created After"
+          },
+          "created_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only faxes created before this time, so the end is left out. Optional, defaults to null for no end. ISO 8601, for example 2026-11-17T00:00:00Z. A time without an offset is read as UTC. A start later than the end returns invalid_request.",
+            "examples": [
+              "2026-11-17T00:00:00Z"
+            ],
+            "title": "Created Before"
           }
         },
         "title": "list_faxesArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "List faxes",
@@ -571,11 +644,12 @@
     "get_fax_balance": {
       "name": "get_fax_balance",
       "title": "Get fax balance",
-      "description": "Read available and held wallet funds in the credential's environment. Use before sending or extraction to check funds. Use quote_fax for a send's price and get_fax_capabilities for rates. Returns balance in integer USD micro-units and top_up_url, the page where a person adds funds. Repeated reads are safe and free. It cannot top up or change funds. Scope: billing:read.",
+      "description": "Read available and held wallet funds in the credential's environment. Use before sending or extraction to check funds. Use quote_fax for a send's price and get_fax_capabilities for rates. Returns the balance in integer USD micro-units, each with an exact dollar string beside it. With a live key it also returns top_up_url, the page where a person adds funds. Test credit cannot be bought, so a test wallet has no top_up_url. Repeated reads are safe and free. It cannot top up or change funds. Scope: billing:read.",
       "inputSchema": {
         "properties": {},
         "title": "get_fax_balanceArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get fax balance",
@@ -605,7 +679,8 @@
           "fax_id"
         ],
         "title": "cancel_faxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Cancel fax",
@@ -618,7 +693,7 @@
     "request_card_payment": {
       "name": "request_card_payment",
       "title": "Request card payment",
-      "description": "Ask a person to pay for one quoted fax by card, with no wallet balance. Use after quote_fax when the wallet does not cover the send, or when the person wants to pay for one fax only. Use send_approved_fax for a wallet send. The same authorization as send_approved_fax applies: an approval_id from get_review_status, or a delegated policy that allows the send. Paying by card replaces neither, and without one the answer is approval_required. Creates a one-time order at the card price of the rate card, which differs from the quote's per-page amount. Adds a cover page with cover_from_name. Returns the order id, its status, the price and status_url. A person opens status_url, accepts the acceptable use policy and the terms there, and pays by card. You cannot pay it yourself, and nothing is sent until they pay. The card is authorized at payment and charged only for pages the carrier reports as arrived. The quote then belongs to the order. United States and Canada, live keys only, within the page limit get_fax_capabilities reports under one_time. Identical requests replay for 24 hours when the idempotency key matches. Poll get_card_payment_status. Scope: fax:send.",
+      "description": "Ask a person to pay for one quoted fax by card, with no wallet balance. Use after quote_fax when the wallet does not cover the send, or when the person wants to pay for one fax only. Use send_approved_fax for a wallet send. The same authorization as send_approved_fax applies: an approval_id from get_review_status, or a delegated policy that allows the send. Paying by card replaces neither, and without one the answer is approval_required. Creates a one-time order at the card price of the rate card, which differs from the quote's per-page amount. Adds a cover page with cover_from_name. Returns the order id, its status, the price and status_url. A person opens status_url, accepts the acceptable use policy and the terms there, and pays by card. You cannot pay it yourself, and nothing is sent until they pay. The card is held at payment and charged the price of the pages the carrier reports as arrived, nothing if the fax fails. The quote then belongs to the order. United States and Canada, live keys only, within the page limit get_fax_capabilities reports under one_time. Identical requests replay for 24 hours when the idempotency key matches. Poll get_card_payment_status. Scope: fax:send.",
       "inputSchema": {
         "properties": {
           "quote_id": {
@@ -710,12 +785,13 @@
           "cover_from_name"
         ],
         "title": "request_card_paymentArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Request card payment",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": true
       }
@@ -740,7 +816,8 @@
           "order_id"
         ],
         "title": "get_card_payment_statusArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get card payment status",
@@ -820,7 +897,8 @@
           "message"
         ],
         "title": "request_human_reviewArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Request human review",
@@ -850,7 +928,8 @@
           "review_request_id"
         ],
         "title": "get_review_statusArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Get review status",
@@ -893,7 +972,8 @@
           }
         },
         "title": "list_inboxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "List inbox",
@@ -923,7 +1003,8 @@
           "inbox_id"
         ],
         "title": "read_inbound_faxArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Read inbound fax",
@@ -1012,7 +1093,8 @@
           }
         },
         "title": "extract_fax_dataArguments",
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false
       },
       "annotations": {
         "title": "Extract fax data",

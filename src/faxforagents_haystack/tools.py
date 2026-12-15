@@ -28,6 +28,7 @@ _OPERATIONS: dict[str, tuple[type[BaseModel], str]] = {
     "quote_fax": (s.QuoteFaxInput, "quotes.create"),
     "send_approved_fax": (s.SendApprovedFaxInput, "faxes.create"),
     "get_fax_status": (s.GetFaxStatusInput, "faxes.get"),
+    "get_fax_receipt": (s.GetFaxReceiptInput, "faxes.get_receipt"),
     "list_faxes": (s.ListFaxesInput, "faxes.list"),
     "get_fax_balance": (s.Arguments, "billing.balance"),
     "cancel_fax": (s.CancelFaxInput, "faxes.cancel"),
@@ -41,6 +42,8 @@ _OPERATIONS: dict[str, tuple[type[BaseModel], str]] = {
 }
 
 _SENDS = {"faxes.create", "one_time_sends.create_from_quote"}
+_RECEIPT = "faxes.get_receipt"
+_BALANCE = "billing.balance"
 _CARD_ORDER = "one_time_sends.create_from_quote"
 _CARD_STATUS = "one_time_sends.get"
 # The order fields the hosted tools return.
@@ -107,6 +110,41 @@ def _sdk_call(client: Any, operation: str, arguments: dict[str, Any]) -> Any:
     except TypeError:
         raise _SdkTooOld from None
     return call
+
+
+def _with_usd(value: Any) -> Any:
+    """``value`` with the dollar twin of every integer money field, at every level, as the hosted
+    MCP server writes it since API 1.24.24: after ``amount_micro: 39000`` comes
+    ``amount_usd: "0.039"``. The twin is exact, two decimals and more only when the amount has
+    them, and never taken from the input."""
+    if isinstance(value, list):
+        return [_with_usd(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out: dict[str, Any] = {}
+    for key, item in value.items():
+        if isinstance(key, str) and key.endswith("_usd") and key[:-4] + "_micro" in value:
+            continue
+        out[key] = _with_usd(item)
+        if isinstance(key, str) and key.endswith("_micro"):
+            exact = isinstance(item, int) and not isinstance(item, bool)
+            out[key[:-6] + "_usd"] = _usd(item) if exact else None
+    return out
+
+
+def _usd(micro: int) -> str:
+    sign = "-" if micro < 0 else ""
+    whole, frac = divmod(abs(micro), 1_000_000)
+    return f"{sign}{whole}.{f'{frac:06d}'.rstrip('0').ljust(2, '0')}"
+
+
+def _receipt_data(data: dict[str, Any]) -> dict[str, Any]:
+    """A receipt keeps the order that paid for the fax, without the card's brand and last four
+    digits and the payer's address, as every card result of this package does."""
+    receipt = data.get("result")
+    if isinstance(receipt, dict) and isinstance(receipt.get("one_time"), dict):
+        receipt = {**receipt, "one_time": {**receipt["one_time"], "card": None, "email": None}}
+    return {**data, "result": receipt}
 
 
 def _card_data(operation: str, data: dict[str, Any]) -> dict[str, Any]:
@@ -288,11 +326,21 @@ class FaxForAgentsTool(Tool):
         if "order" in data:
             data = _card_data(self.operation, data)
             message = _MESSAGES[self.operation]
+        if self.operation == _RECEIPT:
+            data = _receipt_data(data)
+        balance = data.get("result")
+        if (
+            self.operation == _BALANCE
+            and isinstance(balance, dict)
+            and balance.get("environment") == "test"
+        ):
+            # Test credit cannot be bought, so a test wallet names no top-up page (API 1.24.24).
+            data = {**data, "result": {**balance, "top_up_url": None}}
         result = {
             "ok": True,
             "error_code": None,
             "message": message,
-            "data": data,
+            "data": _with_usd(data),
             "untrusted": ["data"],
         }
         if "idempotency_key" in args and self.operation != "faxes.list":
@@ -330,7 +378,7 @@ class FaxForAgentsTool(Tool):
 
 
 class FaxForAgentsToolset(Toolset):
-    """All seventeen canonical tools, accepted directly by ToolInvoker and Agent."""
+    """All eighteen canonical tools, accepted directly by ToolInvoker and Agent."""
 
     def __init__(self, *, api_key: str | SecretStr | None = None, sandbox: bool = True) -> None:
         connection = _connection(api_key, sandbox)
